@@ -321,6 +321,21 @@ export class ProofCodeCodeActionProvider implements vscode.CodeActionProvider {
         revalAction.edit = revalEdit;
         actions.push(revalAction);
       }
+
+      // 15. Quick Fix for PC-QUAL-001: Leftover debugger statement
+      if (diag.code === 'PC-QUAL-001') {
+        const dbgAction = new vscode.CodeAction(
+          "🛡️ ProofCode: Remove leftover 'debugger;' statement",
+          vscode.CodeActionKind.QuickFix
+        );
+        dbgAction.isPreferred = true;
+        dbgAction.diagnostics = [diag];
+
+        const dbgEdit = new vscode.WorkspaceEdit();
+        dbgEdit.delete(document.uri, line.rangeIncludingLineBreak);
+        dbgAction.edit = dbgEdit;
+        actions.push(dbgAction);
+      }
     }
 
     return actions;

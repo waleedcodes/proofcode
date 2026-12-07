@@ -58,9 +58,19 @@ export class ProofCodeCodeLensProvider implements vscode.CodeLensProvider {
             new vscode.CodeLens(range, {
               title,
               command: 'proofcode.openDashboard',
-              tooltip: 'Click to open ProofCode Change Verification Dashboard'
+              tooltip: 'Click to open ProofCode Verification Studio'
             })
           );
+
+          if (relatedRisks.length > 0) {
+            lenses.push(
+              new vscode.CodeLens(range, {
+                title: '✨ Fix with AI',
+                command: 'proofcode.copyAiFixPrompt',
+                tooltip: 'Copy a surgical AI fix prompt for current ProofCode issues'
+              })
+            );
+          }
           break;
         }
       }

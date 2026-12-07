@@ -891,6 +891,57 @@ export class RiskEngine {
               }
             }
           }
+        } else if (
+          importPath.startsWith('./') ||
+          importPath.startsWith('../') ||
+          importPath.startsWith('@/') ||
+          importPath.startsWith('~/')
+        ) {
+          // Rule: Broken Local Relative or Alias Import (PC-IMPORT-002)
+          const ext = path.extname(importPath).toLowerCase();
+          const isCodeOrJsonImport =
+            !ext || ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'].includes(ext);
+
+          if (isCodeOrJsonImport) {
+            let targetBase: string | null = null;
+            if (importPath.startsWith('./') || importPath.startsWith('../')) {
+              const dir = path.dirname(filePath);
+              if (fs.existsSync(dir)) {
+                targetBase = path.resolve(dir, importPath);
+              }
+            } else {
+              const resolvedAlias = RiskEngine.resolveTsPathAlias(filePath, importPath);
+              if (resolvedAlias) {
+                targetBase = resolvedAlias;
+              }
+            }
+
+            if (targetBase && !RiskEngine.relativeImportExists(targetBase)) {
+              const { line, column } = getLineAndColumn(node.getStart(sourceFile));
+              if (isLineChanged(line)) {
+                findings.push({
+                  id: `PC-IMPORT-LOCAL-${filePath}-${line}`,
+                  ruleId: 'PC-IMPORT-002',
+                  category: 'reliability',
+                  title: `Broken Local Import ('${importPath}')`,
+                  severity: 'HIGH',
+                  description: `Module '${importPath}' does not exist at '${path.relative(process.cwd(), targetBase)}'. AI assistants frequently guess or leave stale paths after generating or refactoring files.`,
+                  file: filePath,
+                  line,
+                  column,
+                  snippet: getSnippet(line),
+                  evidenceTrace: [
+                    {
+                      file: filePath,
+                      line,
+                      description: `Target module '${importPath}' not found on disk`
+                    }
+                  ],
+                  recommendation: `Create the missing file or update the import path to point to the actual module.`
+                });
+              }
+            }
+          }
         }
       }
 
@@ -986,6 +1037,97 @@ export class RiskEngine {
         }
       }
 
+      // Rule: Leftover 'debugger;' statement in production code (PC-QUAL-001)
+      if (!isTest && ts.isDebuggerStatement(node)) {
+        const { line, column } = getLineAndColumn(node.getStart(sourceFile));
+        if (isLineChanged(line)) {
+          findings.push({
+            id: `PC-DEBUGGER-${filePath}-${line}`,
+            ruleId: 'PC-QUAL-001',
+            category: 'quality',
+            title: "Leftover 'debugger;' Statement",
+            severity: 'MEDIUM',
+            description:
+              "Found a 'debugger;' statement in production source code. Leaving debugger breakpoints pauses execution in browsers and DevTools.",
+            file: filePath,
+            line,
+            column,
+            snippet: getSnippet(line),
+            evidenceTrace: [
+              { file: filePath, line, description: "Executable 'debugger;' breakpoint left in code" }
+            ],
+            recommendation: "Remove the 'debugger;' statement."
+          });
+        }
+      }
+
+      // Rule: Dead UI Event Handler (onClick={() => {}}, onSubmit={() => {}}) (PC-STUB-002)
+      if (!isTest && ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer)) {
+        const attrName = node.name.getText(sourceFile);
+        if (/^on[A-Z]/.test(attrName) && node.initializer.expression) {
+          const handler = node.initializer.expression;
+          if (
+            (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler)) &&
+            ts.isBlock(handler.body) &&
+            handler.body.statements.length === 0
+          ) {
+            const bodyText = handler.body.getText(sourceFile);
+            // Allow intentional documented no-ops (has a comment inside braces)
+            if (!bodyText.includes('//') && !bodyText.includes('/*')) {
+              const { line, column } = getLineAndColumn(node.getStart(sourceFile));
+              if (isLineChanged(line)) {
+                findings.push({
+                  id: `PC-DEAD-HANDLER-${filePath}-${line}`,
+                  ruleId: 'PC-STUB-002',
+                  category: 'quality',
+                  title: `Empty UI Handler (${attrName}={() => {}})`,
+                  severity: 'MEDIUM',
+                  description: `JSX event handler '${attrName}' has an empty body and performs no action when triggered. AI UI generation frequently leaves interactive buttons/inputs unwired.`,
+                  file: filePath,
+                  line,
+                  column,
+                  snippet: getSnippet(line),
+                  evidenceTrace: [
+                    { file: filePath, line, description: `${attrName} bound to empty callback` }
+                  ],
+                  recommendation: `Implement the handler logic for '${attrName}' or wire it to your state/API action.`
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // Rule: Hardcoded Localhost URL in API/Fetch Calls (PC-ENV-002)
+      if (!isTest && ts.isCallExpression(node)) {
+        const callee = node.expression.getText(sourceFile);
+        if (/^(fetch|axios(\.(get|post|put|delete|patch))?)$/.test(callee) && node.arguments.length > 0) {
+          const firstArg = node.arguments[0].getText(sourceFile);
+          if (/['"`]https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(firstArg)) {
+            const { line, column } = getLineAndColumn(node.getStart(sourceFile));
+            if (isLineChanged(line)) {
+              findings.push({
+                id: `PC-LOCALHOST-${filePath}-${line}`,
+                ruleId: 'PC-ENV-002',
+                category: 'reliability',
+                title: 'Hardcoded Localhost URL in Network Request',
+                severity: 'MEDIUM',
+                description: `Request '${callee}(${firstArg})' hardcodes localhost/127.0.0.1, which will fail as soon as the app is deployed outside local dev.`,
+                file: filePath,
+                line,
+                column,
+                snippet: getSnippet(line),
+                evidenceTrace: [
+                  { file: filePath, line, description: `Network call hardcoded to local host: ${firstArg}` }
+                ],
+                recommendation:
+                  "Replace hardcoded localhost URLs with an environment variable (e.g. process.env.NEXT_PUBLIC_API_URL) or a relative path (e.g. '/api/...')."
+              });
+            }
+          }
+        }
+      }
+
       ts.forEachChild(node, visit);
     };
 
@@ -1026,33 +1168,46 @@ export class RiskEngine {
       }
     }
 
-    // Rule: Unimplemented AI TODO Placeholder in Production Code (PC-STUB-001)
-    if (!isTest && changedLinesSet) {
+    // Rule: Unimplemented AI TODO / Truncation Placeholder in Production Code (PC-STUB-001)
+    if (!isTest) {
       const lines = sourceText.split('\n');
-      for (const changedLine of changedLinesSet) {
-        if (changedLine > 0 && changedLine <= lines.length) {
-          const lineContent = lines[changedLine - 1];
-          if (/\/\/\s*(TODO|FIXME):\s*(implement|add logic|placeholder|unimplemented)/i.test(lineContent)) {
-            findings.push({
-              id: `PC-STUB-COMMENT-${filePath}-${changedLine}`,
-              ruleId: 'PC-STUB-001',
-              category: 'quality',
-              title: 'Unimplemented AI TODO Placeholder in Production Code',
-              severity: 'HIGH',
-              description: `Found incomplete implementation placeholder '${lineContent.trim()}'. AI assistant left unfinished stub logic in production code.`,
-              file: filePath,
-              line: changedLine,
-              snippet: getSnippet(changedLine),
-              evidenceTrace: [
-                {
-                  file: filePath,
-                  line: changedLine,
-                  description: `Unfinished implementation marker: ${lineContent.trim()}`
-                }
-              ],
-              recommendation: 'Complete the necessary business logic before merging.'
-            });
-          }
+      for (let i = 0; i < lines.length; i++) {
+        const lineNum = i + 1;
+        if (!isLineChanged(lineNum)) continue;
+        const lineContent = lines[i];
+        const isTodoStub = /\/\/\s*(TODO|FIXME):\s*(implement|add logic|placeholder|unimplemented)/i.test(
+          lineContent
+        );
+        const isAiTruncation =
+          /(\/\/|\/\*)\s*\.\.\.\s*(existing code|rest of|remaining code|omitted|more code|your code here|add .* here)/i.test(
+            lineContent
+          );
+
+        if (isTodoStub || isAiTruncation) {
+          findings.push({
+            id: `PC-STUB-COMMENT-${filePath}-${lineNum}`,
+            ruleId: 'PC-STUB-001',
+            category: 'quality',
+            title: isAiTruncation
+              ? 'AI Truncated Code Marker Detected'
+              : 'Unimplemented AI TODO Placeholder in Production Code',
+            severity: 'HIGH',
+            description: isAiTruncation
+              ? `Found AI omission comment '${lineContent.trim()}'. AI models sometimes abbreviate code instead of emitting the full implementation.`
+              : `Found incomplete implementation placeholder '${lineContent.trim()}'. AI assistant left unfinished stub logic in production code.`,
+            file: filePath,
+            line: lineNum,
+            snippet: getSnippet(lineNum),
+            evidenceTrace: [
+              {
+                file: filePath,
+                line: lineNum,
+                description: `Incomplete AI marker: ${lineContent.trim()}`
+              }
+            ],
+            recommendation:
+              'Replace placeholder/omission comments with complete, executable implementation before shipping.'
+          });
         }
       }
     }
@@ -1827,6 +1982,72 @@ export class RiskEngine {
       dir = path.dirname(dir);
     }
     return null;
+  }
+
+  public static resolveTsPathAlias(filePath: string, importSource: string): string | null {
+    let dir = path.dirname(path.resolve(filePath));
+    let prev = '';
+    while (dir !== prev) {
+      const tsconfigPath = path.join(dir, 'tsconfig.json');
+      if (fs.existsSync(tsconfigPath)) {
+        try {
+          const raw = fs.readFileSync(tsconfigPath, 'utf8');
+          const cleaned = raw.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+          const parsed = JSON.parse(cleaned);
+          const paths = parsed.compilerOptions?.paths;
+          const baseUrl = parsed.compilerOptions?.baseUrl
+            ? path.resolve(dir, parsed.compilerOptions.baseUrl)
+            : dir;
+
+          if (paths && typeof paths === 'object') {
+            for (const [aliasPattern, targetList] of Object.entries(paths)) {
+              const prefix = aliasPattern.replace(/\*$/, '');
+              if (importSource.startsWith(prefix) && Array.isArray(targetList) && targetList.length > 0) {
+                const targetPrefix = (targetList[0] as string).replace(/\*$/, '');
+                const remainder = importSource.slice(prefix.length);
+                return path.resolve(baseUrl, targetPrefix, remainder);
+              }
+            }
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      }
+      prev = dir;
+      dir = path.dirname(dir);
+    }
+    return null;
+  }
+
+  public static relativeImportExists(basePath: string): boolean {
+    if (fs.existsSync(basePath) && fs.statSync(basePath).isFile()) {
+      return true;
+    }
+
+    // Support NodeNext/ESM .js import pointing to .ts/.tsx
+    if (basePath.endsWith('.js')) {
+      if (fs.existsSync(basePath.slice(0, -3) + '.ts') || fs.existsSync(basePath.slice(0, -3) + '.tsx')) {
+        return true;
+      }
+    }
+
+    const exts = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'];
+    for (const ext of exts) {
+      if (fs.existsSync(`${basePath}${ext}`)) {
+        return true;
+      }
+    }
+
+    if (fs.existsSync(basePath) && fs.statSync(basePath).isDirectory()) {
+      for (const ext of exts) {
+        if (fs.existsSync(path.join(basePath, `index${ext}`))) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   public static isTestFile(filePath: string): boolean {

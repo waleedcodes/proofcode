@@ -19,6 +19,9 @@ describe('Extension Lifecycle', () => {
 
     // Verify key commands registered
     expect(registeredCommands).toContain('proofcode.verifyChange');
+    expect(registeredCommands).toContain('proofcode.verifyCurrentFile');
+    expect(registeredCommands).toContain('proofcode.verifyProject');
+    expect(registeredCommands).toContain('proofcode.copyAiFixPrompt');
     expect(registeredCommands).toContain('proofcode.openDashboard');
     expect(registeredCommands).toContain('proofcode.initRules');
     expect(registeredCommands).toContain('proofcode.openEvidence');

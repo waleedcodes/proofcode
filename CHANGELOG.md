@@ -2,6 +2,32 @@
 
 All notable changes to the "proofcode" extension will be documented in this file.
 
+## [1.0.2] - 2026-12-07
+
+### 🚀 Built for Vibe Coders & Redesigned Studio UI
+- **Interactive AI Vibe Check Sidebar (`AI Guard`)**:
+  - New Activity Bar webview panel showing live verification verdict, score ring, `● Live Guard` status, and Top 5 prioritized issues with 1-click **`⚡ Fix`**, **`✨ AI`**, and direct `file:line` navigation.
+  - Scan any scope directly: **Verify Diff**, **Audit Active File**, **Audit Full Project**, or **Run Live Tests**.
+- **One-Click "Copy AI Fix Prompt" Workflow**:
+  - Generates surgical, context-rich fix prompts containing exact files/lines, compiler failures, failing tests, code snippets, and affected downstream callers ready to paste into Cursor, Antigravity, Claude Code, or Copilot Chat.
+  - Added per-issue **`✨ Fix with AI`** buttons, CodeLens actions, and **`✨ Write Missing Tests (AI)`** prompts for untested callers.
+- **Real Live Editor Compiler Diagnostics & Honest Status**:
+  - Removed misleading `PASS ('Ready')` defaults when live checks haven't run (`SKIPPED` instead).
+  - Reads live IDE TypeScript & ESLint diagnostics (`PC-TSC-001`) directly from `vscode.languages.getDiagnostics()` in real time.
+- **Live Disk & Diagnostic Watchers**:
+  - Added debounced file-system (`**/*.{ts,tsx,js,jsx,mjs,cjs}`) and diagnostic change watchers so ProofCode auto-refreshes when AI agents edit files directly on disk.
+- **Redesigned Verification Studio UI**:
+  - Uncluttered header, responsive split-pane hero card, transparent score deduction chips, inline Before/After auto-fix diff previews, triage filter pills, and 1-click **`🔕 Ignore`** rule suppression into `.proofcode/config.json`.
+- **New AI Reliability & Vibe-Coding Detectors**:
+  - **`PC-IMPORT-002`**: Detects broken local relative (`./`, `../`) and `tsconfig.json` alias (`@/`, `~/`) imports.
+  - **`PC-STUB-001` / `PC-STUB-002`**: Detects AI omission markers (`// ... existing code ...`) and unwired empty JSX event handlers (`onClick={() => {}}`).
+  - **`PC-QUAL-001`**: Detects and auto-removes leftover `debugger;` statements.
+  - **`PC-ENV-002`**: Warns on hardcoded `http://localhost:...` / `127.0.0.1` URLs in `fetch` and `axios` calls.
+
+## [1.0.1] - 2026-11-24
+- Eliminated `PC-REL-006` false positives on properly `await`ed Prisma/async calls inside NestJS services; scoped `PC-REL-006` strictly to floating unawaited promises and unhandled event/timer callbacks.
+- Fixed NestJS Dependency Injection & class method caller resolution across controllers and monorepo `tsconfig.json` path aliases.
+
 ## [1.1.0] - 2026-11-20
 
 ### 🖥️ Interactive Terminal TUI Dashboard (`proofcode ui`)

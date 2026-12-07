@@ -26,6 +26,12 @@ export interface VerifyOptions {
   runLiveTests?: boolean;
   rulesFilePath?: string;
   allFiles?: boolean;
+  targetFiles?: string[];
+  editorChecks?: {
+    typescript?: CheckResult;
+    eslint?: CheckResult;
+  };
+  editorRisks?: RiskFinding[];
 }
 
 export class ProofCodeEngine {
@@ -69,9 +75,29 @@ export class ProofCodeEngine {
 
     const activeRoot = isSubfolder ? targetWorkspace : repoRoot;
 
-    // If verifying a specific subfolder workspace (e.g. demo fixture or sub-package)
-    // and there are no active git diffs (or allFiles is requested), synthesize diff files covering all source files
-    if ((filesToVerify.length === 0 && isSubfolder) || options.allFiles) {
+    // Support auditing specific target files (e.g. active file audit), subfolder workspaces, or full-project audits
+    if (options.targetFiles && options.targetFiles.length > 0) {
+      filesToVerify = options.targetFiles
+        .filter((fp) => fs.existsSync(fp) && fs.statSync(fp).isFile())
+        .map((fp: string) => {
+          const content = fs.readFileSync(fp, 'utf8');
+          const lineCount = content.split('\n').length;
+          const lines: number[] = [];
+          for (let i = 1; i <= lineCount; i++) lines.push(i);
+          return {
+            oldPath: path.relative(repoRoot, fp),
+            newPath: path.relative(repoRoot, fp),
+            isNew: false,
+            isDeleted: false,
+            isRenamed: false,
+            status: 'modified' as const,
+            addedLines: lines,
+            deletedLines: [],
+            hunks: [],
+            modifiedLineRanges: [{ start: 1, end: lineCount }]
+          };
+        });
+    } else if ((filesToVerify.length === 0 && isSubfolder) || options.allFiles) {
       const graphHelper = new ProjectGraph(activeRoot);
       const allFiles = graphHelper.findSourceFiles(activeRoot);
       filesToVerify = allFiles.map((fp: string) => {
@@ -140,6 +166,11 @@ export class ProofCodeEngine {
     );
     allRisks.push(...contractBreaks);
 
+    // 4c. Live Editor Compiler / Linter Risks (when invoked inside VS Code / IDE)
+    if (options.editorRisks && options.editorRisks.length > 0) {
+      allRisks.push(...options.editorRisks);
+    }
+
     // Apply rule configuration overrides (e.g. disable a rule with "off" or elevate severity)
     const effectiveRisks = ProofCodeConfigLoader.applyRuleOverrides(allRisks, config);
 
@@ -147,9 +178,17 @@ export class ProofCodeEngine {
     const rulesEngine = new ProjectRulesEngine(activeRoot, options.rulesFilePath);
     const ruleResults = await rulesEngine.evaluateRules(filesToVerify, graph);
 
-    // 6. Test Runner Checks
-    let tsCheck: CheckResult = { name: 'TypeScript', status: 'PASS', message: 'Ready' };
-    let lintCheck: CheckResult = { name: 'ESLint', status: 'PASS', message: 'Ready' };
+    // 6. Test Runner Checks (never report fake PASS when checks did not actually run)
+    let tsCheck: CheckResult = options.editorChecks?.typescript ?? {
+      name: 'TypeScript',
+      status: 'SKIPPED',
+      message: 'Not run — click Run Live Tests to run tsc.'
+    };
+    let lintCheck: CheckResult = options.editorChecks?.eslint ?? {
+      name: 'ESLint',
+      status: 'SKIPPED',
+      message: 'Not run — click Run Live Tests to run linter.'
+    };
     let unitTestsCheck: CheckResult = { name: 'Unit Tests', status: 'SKIPPED', message: 'Not run' };
     let buildCheck: CheckResult = { name: 'Build', status: 'SKIPPED', message: 'Not run' };
 

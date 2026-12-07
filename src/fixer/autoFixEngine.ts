@@ -54,7 +54,8 @@ export class AutoFixEngine {
     'PC-MUT-001',
     'PC-DATA-001',
     'PC-LEAK-001',
-    'PC-ACTION-002'
+    'PC-ACTION-002',
+    'PC-QUAL-001'
   ];
 
   public static isRuleFixable(ruleId: string): boolean {
@@ -237,6 +238,25 @@ export class AutoFixEngine {
           fixedLine = `${originalLine}\n${indent}revalidatePath('/');`;
           fixDescription =
             "Added missing Next.js cache revalidation call (revalidatePath('/'))";
+          break;
+        }
+
+        // 11. Leftover debugger statement: delete or strip debugger;
+        case 'PC-QUAL-001': {
+          if (/^\s*debugger\s*;?\s*$/.test(originalLine)) {
+            lines.splice(lineIdx, 1);
+            appliedFixes.push({
+              ruleId: target.ruleId,
+              line: target.line,
+              description: "Removed leftover 'debugger;' statement",
+              before: originalLine,
+              after: '(deleted)'
+            });
+            continue;
+          } else {
+            fixedLine = originalLine.replace(/\bdebugger\s*;?/g, '').trimEnd();
+            fixDescription = "Removed leftover 'debugger;' statement";
+          }
           break;
         }
 

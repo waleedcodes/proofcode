@@ -80,9 +80,11 @@ describe('ProofCodeCodeLensProvider', () => {
     };
 
     const lenses = provider.provideCodeLenses(doc, {} as any);
-    expect(lenses.length).toBe(1);
+    expect(lenses.length).toBe(2);
     expect(lenses[0].command?.title).toContain('2 callers (1 untested)');
     expect(lenses[0].command?.title).toContain('1 risk');
     expect(lenses[0].command?.command).toBe('proofcode.openDashboard');
+    expect(lenses[1].command?.title).toContain('Fix with AI');
+    expect(lenses[1].command?.command).toBe('proofcode.copyAiFixPrompt');
   });
 });

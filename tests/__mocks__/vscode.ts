@@ -95,6 +95,8 @@ export const window = {
     dispose: () => {}
   }),
   registerTreeDataProvider: () => ({ dispose: () => {} }),
+  registerWebviewViewProvider: () => ({ dispose: () => {} }),
+  activeTextEditor: undefined,
   showInformationMessage: async () => {},
   showWarningMessage: async () => {},
   showErrorMessage: async () => {},
@@ -118,7 +120,20 @@ export const workspace = {
     get: (key: string, defaultValue: any) => defaultValue
   }),
   openTextDocument: async () => ({}),
+  applyEdit: async () => true,
+  createFileSystemWatcher: () => ({
+    onDidChange: () => ({ dispose: () => {} }),
+    onDidCreate: () => ({ dispose: () => {} }),
+    onDidDelete: () => ({ dispose: () => {} }),
+    dispose: () => {}
+  }),
   onDidSaveTextDocument: () => ({ dispose: () => {} })
+};
+
+export const env = {
+  clipboard: {
+    writeText: async () => {}
+  }
 };
 
 export const languages = {
@@ -129,6 +144,8 @@ export const languages = {
     delete: () => {},
     dispose: () => {}
   }),
+  getDiagnostics: () => [],
+  onDidChangeDiagnostics: () => ({ dispose: () => {} }),
   registerCodeLensProvider: () => ({ dispose: () => {} }),
   registerCodeActionsProvider: () => ({ dispose: () => {} })
 };

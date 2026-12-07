@@ -2,7 +2,7 @@
   "name": "proofcode",
   "displayName": "ProofCode - Code Change Verification",
   "description": "AI writes code. ProofCode proves the change. Verify impact, detect risks with evidence, and check project rules before shipping.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "publisher": "waleedcodes",
   "icon": "resources/icon.png",
   "license": "MIT",
@@ -62,6 +62,11 @@
     "views": {
       "proofcode-explorer": [
         {
+          "id": "proofcode.views.aiGuard",
+          "name": "AI Vibe Check",
+          "type": "webview"
+        },
+        {
           "id": "proofcode.views.overview",
           "name": "Verification Overview",
           "type": "tree"
@@ -76,14 +81,32 @@
         "icon": "$(shield)"
       },
       {
+        "command": "proofcode.verifyCurrentFile",
+        "title": "Audit Active File",
+        "category": "ProofCode",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "proofcode.verifyProject",
+        "title": "Audit Full Project",
+        "category": "ProofCode",
+        "icon": "$(search)"
+      },
+      {
         "command": "proofcode.verifyWithLiveTests",
         "title": "Verify Changes with Live Unit Tests",
         "category": "ProofCode",
         "icon": "$(beaker)"
       },
       {
+        "command": "proofcode.copyAiFixPrompt",
+        "title": "Copy AI Fix Prompt",
+        "category": "ProofCode",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "proofcode.openDashboard",
-        "title": "Open Verification Dashboard",
+        "title": "Open Verification Studio",
         "category": "ProofCode",
         "icon": "$(dashboard)"
       },
@@ -127,6 +150,18 @@
       "commandPalette": [
         {
           "command": "proofcode.verifyChange"
+        },
+        {
+          "command": "proofcode.verifyCurrentFile"
+        },
+        {
+          "command": "proofcode.verifyProject"
+        },
+        {
+          "command": "proofcode.verifyWithLiveTests"
+        },
+        {
+          "command": "proofcode.copyAiFixPrompt"
         },
         {
           "command": "proofcode.openDashboard"
